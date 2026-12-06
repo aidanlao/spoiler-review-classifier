@@ -1,0 +1,385 @@
+\documentclass[11pt]{article}
+
+% Final report template, built from our progress report.
+% Changes from the progress report (per the final project instructions):
+%   - Related Work is folded into the Introduction (needs >= 7 references, >= 5 published studies)
+%   - "Results and Evaluation" -> "Evaluation" (strategy + metrics) ; results tables live in Implementation/Evaluation
+%   - "Feedback and Plans" removed -> replaced by "Progress" and "Error Analysis"
+%   - Requirement: >= 6 pages of TEXT, not counting figures and tables.
+%
+% Owners (see the breakdown doc):  [AIDAN]  [HANNA]  [SKY]
+% Search for "TODO" to find everything still to write.
+
+\usepackage[]{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage{url}
+\usepackage{amsmath}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+
+\title{Group 28 Final Report:\\Spoiler Review Classifier}
+
+\author{Sky Quan, Aidan Lao, Hanna Arendt \\
+  \texttt{\{quans6,laoa6,arendth\}@mcmaster.ca} }
+
+\begin{document}
+\maketitle
+
+% ======================================================================
+\section{Introduction}
+\label{sec:intro}
+% [SKY] (10%) ~1--1.25 pages including the related-work subsection.
+% Motivation + problem description can mostly be reused from the progress report (below).
+% TODO [SKY]: add a short paragraph at the end summarizing what we did and our main result
+%   (e.g. "We compare logistic regression, a feed-forward network and a CNN ... our best model reaches F1 = X").
+%   Fill the numbers in once Aidan's results are final.
+
+Many people browse reviews before starting a book. There are popular platforms like Goodreads to facilitate this, but reviews often contain major spoilers. This can ruin the experience of reading the book and upset readers that just want to hear a high-level overview or opinions. Goodreads lets reviewers hide this content behind spoiler tags, but it is based on trust, since humans decide whether to include the spoiler tags or not. Because of this, readers can have a book spoiled before they ever open it even if it doesn't have a spoiler tag. So, creating a spoiler detector keeps readers safe by checking for untagged spoilers before they are posted, letting readers safely filter through reviews that don't have spoilers. This would make review platforms safer for readers to get a high-level overview of a book without worrying about being spoiled.
+
+% TODO [SKY]: contribution summary paragraph (2--4 sentences).
+
+\subsection{Related Work}
+\label{sec:related}
+% TODO [SKY]: Requirements from the instructions:
+%   - at least 7 references total in the report, at least 5 of them published studies
+%     (we currently have: spoiler-alert, JEON2016220, neural2018, genre2025, wan-etal-2019-fine = 5 studies,
+%      plus salton1988term and pedregosa2011scikit used in Features). That already meets the minimum.
+%      Adding 1--2 is optional but useful, ideally ones about CNNs/embeddings for text classification (e.g. Kim 2014) or NER (spaCy),
+%      since those are the methods we added after the progress report.
+%   - integrate references into the discussion, do NOT just list them.
+%   - answer: "Did you discover anything in related work that influenced your direction after the
+%     progress report?" (e.g. Wan et al. found spoiler language is book-specific -> motivated name masking).
+%   - add the new .bib entries to custom.bib.
+
+There are plenty of studies regarding spoiler detection through machine learning from the last decade. In 2013, \citeauthor{spoiler-alert} collected spoilers from social media and set a baseline with lexical features. They then showed that metadata-based features improved performance substantially. Another study done by \citeauthor{JEON2016220} targeted TV program tweets, as previous models only performed well on larger bodies of texts (2016). By building a SVM-based prediction model, utilizing four identified features, they created a model that achieved greater precision and comparable recall.
+
+There are also more recent work that uses neural networks. Whereas the earlier studies were based on hand-crafted domain-specific features, one study used a deep-neural spoiler detection model that used a genre-aware detection mechanism to achieve even higher generalizability \cite{neural2018}. Likewise, a study from 2025 focusing on spoilers in movie reviews from platforms such as IMDb showed that spoiler rates differ by genre and that some users post spoilers more often, and built a model that combines genre information with graph-based user bias (\citeauthor{genre2025}).
+
+The work most similar to ours is the study our dataset is retrieved from. They developed an end-to-end neural network architecture to detect spoilers based on findings from analyzing their data, such that spoiler language tends to be book-specific \cite{wan-etal-2019-fine}.
+
+% TODO [SKY]: new paragraph on how related work shaped our final approach.
+
+% ======================================================================
+\section{Dataset}
+\label{sec:dataset}
+% [SKY] (5%) ~0.75--1 page. Mostly unchanged from the progress report.
+% TODO [SKY]: add a class-balance figure or table if there is room (spoiler vs non-spoiler counts per split).
+% TODO [SKY]: fill in the "Changes since the progress report" subsection below (name/place masking).
+
+The source dataset is the Goodreads Spoilers Dataset, originally collected and released by McAuley Lab at UC San Diego, and reposted on Kaggle by Ahmad Mujtaba.
+\begin{itemize}
+  \item Original source: \url{https://cseweb.ucsd.edu/~jmcauley/datasets/goodreads.html}
+  \item Kaggle link: \url{https://www.kaggle.com/datasets/pypiahmad/goodreads-book-reviews}
+\end{itemize}
+The data was collected in late 2017 from goodreads.com by scraping users' public Goodreads shelves. Given the dataset size of 1,378,033 reviews (of 25,475 books by 18,892 users), we use a smaller, randomly sampled subset of data composed of 10,000.
+
+To obtain this smaller and randomized subset, we used stratified reservoir sampling. This was used for two main reasons. First, to give every datapoint a randomized chance to appear in our smaller subset. Secondly, to combat the class imbalance within the source dataset. Since the dataset contains many more reviews without spoilers compared to those with, randomly sampling datapoints doesn't give the model enough spoilers to train on. So, stratified reservoir sampling allows us to also sample a predefined number of spoilers and non-spoilers. With the parameters we set, we create a dataset with 10,000 reviews where 20\% of the reviews contain spoilers and 80\% of the reviews do not, regardless of class imbalance.
+
+The source dataset does not label each review as containing or spoiler or not. However, every spoiler within the dataset contains the text \texttt{(view spoiler)[...(hide spoiler)]}, where \texttt{...} represents the specific spoiler to each book. So, if a review contains the text \texttt{(view spoiler)} or \texttt{(hide spoiler)}, it was labelled as 1, contains a spoiler, and if it did not contain the text, it was labelled as 0, contains no spoiler. The labels were placed under the newly created column has\_spoiler.
+
+The dataset is then cleaned by removing the unnecessary columns ['userid', 'rating', 'date\_added', 'date\_updated', 'read\_at', 'started\_at', 'n\_votes', 'n\_comments'] while keeping the necessary columns ['review\_id', 'book\_id', 'review\_text', 'has\_spoiler']. The spoiler tags \texttt{(view spoiler)[} and \texttt{(hide spoiler)]} are then removed from review\_text. Finally, the dataset is split into training, validation, and testing data by book, with 80\%, 10\%, and 10\% of the books respectively, so that all reviews of a given book appear in only one of the three sets (see Section~\ref{sec:eval}).
+
+Two example datapoints, with review\_text shortened for readability:
+
+{\footnotesize
+\begin{verbatim}
+{'book_id': '16981',
+ 'review_id':
+   'a5d2c3628987712d0e05c4f90798eb67',
+ 'review_text': 'Recommended by Don Katz.
+   Avail for free in December...',
+ 'has_spoiler': 0}
+
+{'book_id': '28684704',
+ 'review_id':
+   '2ede853b14dc4583f96cf5d120af636f',
+ 'review_text': '... can't be discussed
+   without spoilers ... Daniela says, ...',
+ 'has_spoiler': 1}
+\end{verbatim}
+}
+
+\subsection{Changes Since the Progress Report: Name and Place Masking}
+\label{sec:masking}
+% TODO [SKY]: describe the masking preprocessing you wrote:
+%   - why: book-specific names cannot transfer to unseen books (cite wan-etal-2019-fine)
+%   - use one-word placeholders (maskedperson, maskedlocation): TF-IDF strips brackets and
+%     lowercases, so [PERSON] would merge with the ordinary word "person"
+%   - how: spaCy model used, which entity types (PERSON, GPE, LOC, ...) -> which placeholders
+%   - stats: how many entities were replaced, % of reviews with at least one replacement,
+%     spoiler vs non-spoiler rate of masked tokens
+%   - one before/after example review
+%   - confirm the splits (same review_ids) are unchanged
+
+% ======================================================================
+\section{Features and Inputs}
+\label{sec:features}
+% [AIDAN] (5%) ~0.5--0.75 page.
+We vary the inputs along two axes: how a review is represented (TF-IDF vectors or a sequence of word embeddings) and whether names and places are masked. Each model therefore tests a different assumption about what a spoiler looks like in text.
+
+\paragraph{TF-IDF.}
+Each review is represented as a bag-of-words vector weighted by TF-IDF (term frequency--inverse document frequency) \citep{salton1988term}, built with scikit-learn's \texttt{TfidfVectorizer} \citep{pedregosa2011scikit}. A term gets a high weight when it appears often in a review but rarely across the training set, so common filler words count for little and more specific words such as \emph{killed} or \emph{ending} count for more. We use the following settings:
+
+\begin{itemize}
+  \setlength\itemsep{0pt}
+  \item \textbf{Unigrams and bigrams} (\texttt{ngram\_range=(1,2)}). Many spoiler cues are short phrases rather than single words, e.g.\ \emph{the end} or \emph{she dies}.
+  \item \textbf{Lowercasing}, so \emph{Ending} and \emph{ending} are the same feature.
+  \item \textbf{No stop-word removal.} Pronouns such as \emph{he} and \emph{she} turned out to be among the strongest spoiler features, since spoilers tend to retell what characters did. Removing them would throw this signal away.
+  \item \textbf{\texttt{min\_df=2}} drops terms that appear in only one review. These are mostly typos and one-off names that cannot generalize.
+  \item \textbf{\texttt{max\_df=0.9}} drops terms that appear in more than 90\% of reviews.
+  \item \textbf{Sublinear term frequency} ($1+\log \mathrm{tf}$), so a word repeated many times in a long review does not dominate the vector.
+  \item \textbf{Vocabulary capped at 50{,}000 terms}, keeping the most frequent ones.
+\end{itemize}
+
+The vectorizer is fit on the training set only and then applied to the validation and test sets. This way, words that only occur in held-out books do not enter the vocabulary, which matches how the model would be used on new books.
+
+One weakness of the cap is that many terms are tied in frequency at the cutoff. Of the terms that occur in at least two reviews, 45{,}083 have a count above 5 and 8{,}792 have a count of exactly 5, so 4{,}917 of the latter are chosen arbitrarily. Which ones are kept depends on the environment. Redrawing these ties at random six times moved the logistic regression F1 between 0.496 and 0.507 on validation and between 0.501 and 0.510 on test. We therefore do not read meaning into differences of about 0.01, and all numbers in Section~\ref{sec:implementation} come from a single environment. They differ slightly from our progress report, whose numbers we could not reproduce exactly from the same data and settings; this tie-breaking is the likely cause.
+
+\paragraph{Masked inputs.}
+Wan et al.\ found that spoiler language tends to be book-specific \citep{wan-etal-2019-fine}. Since our validation and test books never appear in training, a character name learned from one book cannot help on another. To test this we give every model a second version of its input, in which people and places are replaced by the placeholders from Section~\ref{sec:masking}. The TF-IDF settings, tokenizer and tuning grid stay the same, and the vectorizer or vocabulary is refit on the masked training text. Because both placeholders are single lowercase words, they become ordinary features: a model can still learn that \emph{a person was mentioned} without learning who.
+% TODO [AIDAN]: one sentence on what masking does to the vocabulary, once Sky's masked CSVs are final.
+
+\paragraph{Word embeddings for the CNN.}
+TF-IDF discards word order beyond bigrams. The CNN instead reads each review as a sequence of word vectors. We lowercase the text and split it into words and numbers, keeping contractions such as \emph{don't} whole. The vocabulary is the 20{,}000 most frequent words that occur at least twice in the training set, plus a padding and an unknown token. Only 1.4\% of training tokens, and 2.5\% and 2.4\% of validation and test tokens, are unknown. The embeddings have 100 or 200 dimensions (tuned), start at random and are learned with the rest of the network, so they are fitted to this task but only ever see 8{,}015 reviews. Every review is padded with the padding token, or cut, to the same fixed length, so a prediction does not depend on which other reviews share its batch.
+
+\paragraph{Review length.}
+Wan et al.\ also found that spoiler sentences tend to come late in reviews \citep{wan-etal-2019-fine}, so truncation could remove the very text that makes a review a spoiler. A common cutoff of 256 tokens would shorten 56\% of the spoiler reviews in our training set, against 30\% of all reviews. We cut at 1{,}000 tokens, which shortens only 1.5\% of all reviews and 4.5\% of spoilers, and measure the effect of the shorter limit in Section~\ref{sec:implementation}.
+
+% ======================================================================
+\section{Implementation}
+\label{sec:implementation}
+% [AIDAN] (20%) ~1.5 pages. Must cover: several models, simple baseline, at least one trained
+% baseline the main model beats (or an explanation why not), loss function, optimizer, ablations.
+
+All code is written in Python with pandas, scikit-learn and PyTorch \citep{paszke2019pytorch}. \texttt{train\_logreg.py} holds the baseline and logistic regression, \texttt{train\_ffn.py} the feed-forward network and \texttt{train\_cnn.py} the CNN. \texttt{common.py} holds the parts they share: loading the splits, the training loop for the neural models, and saving predictions. Every script uses the same book-based split and scoring code.
+
+\paragraph{Majority-class baseline.}
+The baseline always predicts the most common class in the training set, which is ``no spoiler''. It reaches 79.7\% accuracy on the validation set while finding no spoilers at all, so its spoiler-class F1 is 0. This shows why accuracy alone is misleading for this task.
+
+\paragraph{Logistic regression.}
+Our first trained model is L2-regularized logistic regression on the TF-IDF features. It models the probability that a review contains a spoiler as $p(y=1\mid\mathbf{x}) = \sigma(\mathbf{w}^\top\mathbf{x} + b)$ and is trained by minimizing the regularized cross-entropy (log) loss
+\begin{equation}
+  \frac{1}{2}\lVert\mathbf{w}\rVert^2 + C\sum_{i=1}^{n} \alpha_{y_i}\, \ell\big(y_i, \sigma(\mathbf{w}^\top\mathbf{x}_i + b)\big),
+\end{equation}
+where $\ell$ is the log loss, $C$ controls the strength of regularization (smaller $C$ means stronger regularization), and $\alpha_{y}$ is an optional per-class weight. The model is optimized with scikit-learn's \texttt{liblinear} solver, a coordinate-descent method suited to sparse, high-dimensional text features. A review is predicted as a spoiler when $p(y=1\mid\mathbf{x}) \geq 0.5$.
+
+\paragraph{Tuning logistic regression.}
+We tuned two hyperparameters on the validation set: $C \in \{0.01, 0.1, 1, 10, 100\}$ and the class weights, either equal or \emph{balanced}. Balanced weights scale each class inversely to its frequency, so a missed spoiler costs about four times as much as a false alarm. We picked the setting with the highest spoiler-class F1 on validation (Table~\ref{tab:tuning}). The test set was not used for any of these choices.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{llrrr}
+    \hline
+    \textbf{Weights} & $\mathbf{C}$ & \textbf{P} & \textbf{R} & \textbf{F1} \\
+    \hline
+    Equal    & 0.1 & 0.00 & 0.00 & 0.00 \\
+    Equal    & 1   & 0.60 & 0.17 & 0.27 \\
+    Equal    & 10  & 0.51 & 0.28 & 0.36 \\
+    Balanced & 0.1 & 0.37 & 0.70 & 0.48 \\
+    Balanced & 1   & 0.40 & 0.63 & \textbf{0.49} \\
+    Balanced & 10  & 0.46 & 0.50 & 0.48 \\
+    \hline
+  \end{tabular}
+  \caption{\label{tab:tuning}Validation precision (P), recall (R) and F1 on the spoiler class for a subset of the tuning grid.}
+\end{table}
+
+Class weighting mattered far more than $C$. With equal weights and strong regularization, the model collapses to the baseline and predicts no spoilers. Even at its best, it finds fewer than a third of the spoilers. Balanced weights raise recall substantially at the cost of some precision, and every balanced setting beats every equal-weight setting on F1. The selected model uses balanced weights and $C=1$, reaching a validation F1 of 0.493 (precision 0.405, recall 0.631), against 0 for the baseline.
+
+\paragraph{Logistic regression on masked text.}
+% TODO [AIDAN]: result. Run: python models/train_logreg.py --masked
+We repeat the same grid on the masked text. The selected setting may differ, since masking changes the vocabulary.
+
+\paragraph{Training the neural models.}
+Both neural models output one logit $z_i$ per review and share a training procedure. The loss is binary cross-entropy with a weight on the spoiler class,
+\begin{equation}
+  -\frac{1}{n}\sum_{i=1}^{n} \big[ w\, y_i \log \sigma(z_i) + (1-y_i)\log(1-\sigma(z_i)) \big],
+\end{equation}
+where $w$ is the ratio of non-spoilers to spoilers in the training set ($w=3.98$), the neural counterpart of balanced class weights. We minimize it with Adam \citep{kingma2015adam} on shuffled mini-batches of 64. After each epoch we record training and validation loss and compute spoiler-class F1 on the validation set, keep the weights of the best epoch, and stop after 5 epochs (FFN) or 4 epochs (CNN) without improvement, up to 30 and 20 epochs. Stopping is disabled while the model still predicts no spoilers at all. As with logistic regression, the decision threshold is 0.5 and the test set plays no part in any choice. Early stopping and tuning both use the validation set, so validation scores are slightly optimistic. We retrain the selected setting with five random seeds to see how much results vary. The saved predictions come from the first seed, which was fixed in advance rather than picked by score.
+
+\paragraph{Feed-forward network on TF-IDF.}
+The network takes the same 50{,}000 TF-IDF features as logistic regression and passes them through one or two fully connected layers with ReLU and dropout, followed by a linear output. The only difference from logistic regression is therefore the hidden layer, which lets the model combine terms non-linearly. It tests whether interactions between words add anything beyond their individual weights.
+
+\paragraph{CNN over word embeddings.}
+Following \citet{kim2014convolutional}, the CNN applies one-dimensional convolutions with windows of 3, 4 and 5 words to the embedding sequence. Each filter acts as a learned phrase detector. After a ReLU, max pooling over the whole review keeps each filter's strongest response, so one revealing phrase can be detected wherever it occurs. The pooled values of all filters are concatenated and passed through dropout to a linear output. Dropout is also applied to the embeddings.
+
+\paragraph{Neural network tuning.}
+Each model was tuned over 16 settings. For the FFN these were one hidden layer of 64 units or two of 128 and 64, dropout 0.3 or 0.5, learning rate $10^{-3}$ or $10^{-4}$, and weight decay 0 or $10^{-5}$. Scores ranged from 0.488 to 0.513. One layer beat two in every paired comparison, so a larger network did not help, and with the higher learning rate the best epoch was always the first or second. The selected FFN has one layer, dropout 0.5, learning rate $10^{-4}$ and no weight decay. For the CNN we tried embedding size 100 or 200, 50 or 100 filters per window, dropout 0.3 or 0.5, and learning rate $10^{-3}$ or $3\cdot10^{-4}$. Scores ranged from 0.471 to 0.528. More filters and lower dropout helped in every paired comparison, although some gaps are tiny. The selected CNN has 100 dimensions, 100 filters, dropout 0.3 and learning rate $3\cdot10^{-4}$. Figure~\ref{fig:loss-curves} shows the loss curves of the selected runs. The CNN's validation loss flattens after about epoch 15 while its training loss keeps falling, a sign of overfitting. The FFN's validation loss is still falling slowly when its F1 has already peaked at epoch 7, so loss and F1 do not agree on the best epoch. We stop on F1 because it is the metric we report.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.45\textwidth]{figures/loss_curve_ffn.png}\hfill
+  \includegraphics[width=0.45\textwidth]{figures/loss_curve_cnn.png}
+  \caption{\label{fig:loss-curves}Training and validation loss of the selected FFN (left) and CNN (right) on unmasked text. The dashed line marks the epoch with the best validation F1, whose weights are kept. Training loss is measured with dropout on, validation loss with dropout off.}
+\end{figure*}
+
+\paragraph{Ablations.}
+Table~\ref{tab:ablations} changes one thing at a time in the selected models, keeping their other settings. Class weighting matters most for the FFN: without it, F1 falls from 0.512 to 0.346 because recall drops to 0.24, the same pattern we saw with equal weights in logistic regression. The CNN drops less on average (0.507 to 0.453), but varies much more between seeds. Cutting reviews at 256 tokens lowers the CNN's mean F1 from 0.507 to 0.486. The direction fits the observation that spoilers come late, but the gap is only moderate compared with the seed-to-seed variation. Table~\ref{tab:val-results} gives the second ablation, masked against unmasked input for each model.
+% TODO [AIDAN]: discuss masking results.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{llr}
+    \hline
+    \textbf{Model} & \textbf{Change} & \textbf{Val.\ F1} \\
+    \hline
+    FFN & none                 & $0.512 \pm 0.002$ \\
+    FFN & no class weight      & $0.346 \pm 0.004$ \\
+    CNN & none                 & $0.507 \pm 0.012$ \\
+    CNN & no class weight      & $0.453 \pm 0.039$ \\
+    CNN & max length 256       & $0.486 \pm 0.013$ \\
+    \hline
+  \end{tabular}
+  \caption{\label{tab:ablations}Ablations on unmasked text: validation spoiler-class F1, mean $\pm$ standard deviation over five seeds.}
+\end{table}
+
+\paragraph{Which model wins.}
+All three trained models beat the majority baseline (F1 of 0) by a wide margin. On unmasked text the saved CNN run has the highest validation F1 (0.528), followed by the FFN (0.513) and logistic regression (0.493). The CNN's lead does not hold up. Its 0.528 is the best of 16 settings with one seed, and over five seeds the same setting averages $0.507 \pm 0.012$ on validation, against $0.512 \pm 0.002$ for the FFN. On the test set the saved runs score 0.498 (logistic regression), 0.510 (FFN) and 0.508 (CNN), and the five-seed test means are $0.510 \pm 0.001$ and $0.505 \pm 0.002$ for the two networks. To check whether the test gaps over logistic regression could be chance, we resampled the test books with replacement 5{,}000 times. The 95\% interval for the F1 difference is $[-0.021, 0.046]$ for the FFN and $[-0.022, 0.042]$ for the CNN. Both include zero. We select the FFN, since it has the best five-seed validation mean and is the most stable, but its advantage over logistic regression is not established.
+
+We expected the neural models to win more clearly. They mainly shift the trade-off: they find more spoilers (test recall of 0.79 for the FFN and 0.72 for the CNN, against 0.66) at slightly lower precision (0.376 and 0.393 against 0.399). Average precision, which does not depend on the 0.5 threshold, is if anything highest for logistic regression on test (0.477, against 0.473 for the FFN and 0.462 for the CNN), so the networks do not rank reviews better. Three explanations seem likely. First, the training set contains only 1{,}611 spoiler reviews, few for learning embeddings from scratch. Second, the strongest cues are plot-retelling words that logistic regression already captures. Third, the labels come from whether a reviewer used spoiler tags, so untagged spoilers count as errors whatever the model. Pretrained embeddings or more training data would be natural next steps.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{lcrrr}
+    \hline
+    \textbf{Model} & \textbf{Masked} & \textbf{P} & \textbf{R} & \textbf{F1} \\
+    \hline
+    Majority      & --  & 0.000 & 0.000 & 0.000 \\
+    LogReg        & no  & 0.405 & 0.631 & 0.493 \\
+    LogReg        & yes & TODO & TODO & TODO \\
+    FFN (TF-IDF)  & no  & 0.393 & 0.738 & 0.513 \\
+    FFN (TF-IDF)  & yes & TODO & TODO & TODO \\
+    CNN           & no  & 0.419 & 0.714 & 0.528 \\
+    CNN           & yes & TODO & TODO & TODO \\
+    \hline
+  \end{tabular}
+  \caption{\label{tab:val-results}Validation spoiler-class precision (P), recall (R) and F1 for every model (ablation over masking). TODO [AIDAN]: masked rows, waiting on the masked CSVs.}
+\end{table}
+
+% ======================================================================
+\section{Evaluation}
+\label{sec:eval}
+% [HANNA] (15%) ~1 page. Must answer:
+%   - train/val/test splits: size AND label distributions (table below)
+%   - cross-validation? (we use a fixed book-based split; explain why, or add grouped CV if time)
+%   - which metrics and why (spoiler-class P/R/F1, confusion matrix; accuracy is misleading)
+%   - were the progress-report metrics adequate? (e.g. add PR-AUC / threshold analysis?)
+%   - final TEST results for all models (table below), test set used once at the end.
+
+We split the 10{,}000 reviews into training, validation and test sets with \texttt{GroupShuffleSplit}, using \texttt{book\_id} as the group. First 80\% of the books go to training, then the remaining books are split evenly between validation and test. Every review of a given book therefore appears in exactly one set, and the script checks that no book is shared between sets. This tests whether the model can find spoilers in reviews of books it has never seen, rather than memorizing plot details of specific books. Because books have different numbers of reviews, the split is close to, but not exactly, 80/10/10 by review count. Table~\ref{tab:splits} shows the result. The spoiler share stays close to 20\% in every set.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{lrrr}
+    \hline
+    \textbf{Split} & \textbf{Reviews} & \textbf{Books} & \textbf{Spoiler \%} \\
+    \hline
+    Train      & 8{,}015 & 5{,}108 & 20.1 \\
+    Validation & 1{,}014 &    639  & 20.3 \\
+    Test       &    971  &    639  & 18.8 \\
+    \hline
+  \end{tabular}
+  \caption{\label{tab:splits}Book-based split. No book appears in more than one set.}
+\end{table}
+
+% Progress-report text; update for all models.
+The model is evaluated through precision, recall and F1 on the spoiler class, which is treated as the positive class. We compare against a majority-class baseline, as earlier mentioned in Section~\ref{sec:implementation}. Table \ref{tab:test-results} shows the results. The balanced logistic regression reaches a test F1 of 0.506, with precision of 0.408 and recall of 0.667. This is far above the majority baseline (F1 of 0), and the test score is nearly identical to the validation F1 of 0.502, so the tuning did not overfit the validation set. 
+
+% TODO [HANNA]: were the progress-report metrics adequate? PR curves / PR-AUC, cross-validation, new models.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{lrrrr}
+    \hline
+    \textbf{Model} & \textbf{Acc} & \textbf{P} & \textbf{R} & \textbf{F1} \\
+    \hline
+    Majority     & 0.812 & 0.000 & 0.000 & 0.000 \\
+    LogReg       & 0.755 & 0.408 & 0.667 & 0.506 \\
+    LogReg (mask)& TODO & TODO & TODO & TODO \\
+    FFN          & TODO & TODO & TODO & TODO \\
+    CNN          & TODO & TODO & TODO & TODO \\
+    \hline
+  \end{tabular}
+  \caption{\label{tab:test-results}Test-set results on the spoiler class. TODO [HANNA]: fill in from the final prediction files.}
+\end{table}
+
+% ======================================================================
+\section{Progress}
+\label{sec:progress}
+% [HANNA] (10%) ~0.5--0.75 page. Reflect on the plan from the progress report's "Feedback and Plans":
+%   planned: (1) spaCy name/place masking, (2) maybe mask book-specific rare terms,
+%            (3) FFN on TF-IDF, (4) CNN over embeddings, BCE + Adam, ~4x spoiler weight, early stopping.
+%   For each: did we do it? did it change? why? Mention TA feedback on the progress report if any.
+% TODO [HANNA]
+
+% ======================================================================
+\section{Error Analysis}
+\label{sec:errors}
+% [HANNA + SKY] (20%) ~1.5 pages total. Must be systematic, with figures/stats/examples.
+
+\subsection{Quantitative Analysis}
+\label{sec:errors-quant}
+% [HANNA] ~0.75 page: confusion matrices, errors by review length, where models disagree,
+%   LogReg terms before vs after masking, what each model is good and bad at, fixes.
+% TODO [HANNA]: the text below is LogReg-only, from the progress report; extend to all models.
+
+The validation confusion matrix (Figure \ref{fig:cm-val}) shows how the model behaves on the data we tuned on: of the 324 reviews flagged as spoilers, 191 are false alarms, and 73 of the 206 real spoilers are missed. The test confusion matrix (Figure \ref{fig:cm-test}) shows the same pattern on unseen reviews. Of the 299 reviews the model flags as spoilers, 177 (59\%) are false alarms, while 61 of the 183 real spoilers (33\%) are missed. This is the precision-for-recall trade-off created by the balanced class weights. In practice, a reader using this filter would lose many harmless reviews, though most spoilers would still be caught. 
+
+Inspecting the learned weights shows that the strongest spoiler features are plot-retelling words: \emph{killed}, \emph{died}, \emph{ending}, \emph{the end}, \emph{scene}, \emph{cheating}, and the pronouns \emph{he} and \emph{she}. The strongest non-spoiler features are about the review itself rather than the plot: \emph{read}, \emph{review}, \emph{blog}, \emph{publisher}, \emph{http}. Interestingly, \emph{spoiler alert} points toward non-spoiler, likely because reviewers use the phrase to promise a spoiler-free review.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{lrlr}
+    \hline
+    \textbf{Spoiler term} & \textbf{Weight} & \textbf{Non-spoiler term} & \textbf{Weight} \\
+    \hline
+    he      &  2.718 & read          & $-$1.702 \\
+    was     &  2.522 & review        & $-$1.450 \\
+    that    &  2.311 & spoiler alert & $-$1.154 \\
+    also    &  2.290 & alert         & $-$1.133 \\
+    ending  &  2.120 & http          & $-$1.099 \\
+    killed  &  2.081 & com           & $-$1.079 \\
+    \hline
+  \end{tabular}
+  \caption{\label{tab:weights}Weights for spoiler words and non-spoiler words}
+\end{table}
+
+\begin{figure}[t]
+  \includegraphics[width=\columnwidth]{figures/confusion_matrices_validation.png}
+  \caption{\label{fig:cm-val}Validation confusion matrices. TODO [HANNA]: replace with the final models' matrices.}
+\end{figure}
+
+\begin{figure}[t]
+  \includegraphics[width=\columnwidth]{figures/confusion_matrices_test.png}
+  \caption{\label{fig:cm-test}Test confusion matrices. TODO [HANNA]: replace with the final models' matrices.}
+\end{figure}
+
+\subsection{Qualitative Analysis}
+\label{sec:errors-qual}
+% [SKY] ~0.75 page: hand-label a sample of false positives and false negatives, report how often each
+%   pattern occurs, show 3--5 high-confidence mistakes as examples, suggest a fix per pattern.
+% TODO [SKY]
+
+
+% ======================================================================
+\section*{Team Contributions}
+% Each person writes their own line. At least one sentence each; do not write "all contributed equally".
+
+Sky Quan: TODO
+
+Aidan Lao: Implemented and tuned the logistic regression, feed-forward network and CNN, ran the ablations, and wrote the Features and Inputs and Implementation sections.
+
+Hanna Arendt: TODO
+
+\newpage
+\bibliography{custom}
+\end{document}
