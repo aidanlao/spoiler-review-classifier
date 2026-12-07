@@ -18,6 +18,7 @@ Run from the repo root, after the dataset splits exist:
     python models/train_ffn.py      # feed-forward network on TF-IDF (~3 min)
     python models/train_cnn.py      # CNN over word embeddings (about 1-2 h)
     python models/evaluation.py     # scores and confusion matrices
+    python models/significance.py   # average precision + bootstrap test of F1 gaps
 
 Add `--masked` to any training script to train on `review_text_masked` from
 `dataset/{training,validation,testing}_goodreads_reviews_masked.csv`. Results are saved as

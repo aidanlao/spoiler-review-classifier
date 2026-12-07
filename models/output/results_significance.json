@@ -1,0 +1,63 @@
+{
+  "average_precision": {
+    "validation": {
+      "logreg": 0.46204475587589455,
+      "ffn": 0.4401757257537146,
+      "cnn": 0.45412809339939453,
+      "logreg_masked": 0.4559371216188102,
+      "ffn_masked": 0.4456247952748438,
+      "cnn_masked": 0.4588340360014548
+    },
+    "test": {
+      "logreg": 0.4772516365687844,
+      "ffn": 0.4734457922941289,
+      "cnn": 0.46248372232973683,
+      "logreg_masked": 0.4800743620752901,
+      "ffn_masked": 0.4783141412768911,
+      "cnn_masked": 0.49363859250649356
+    }
+  },
+  "bootstrap_test_f1_difference": {
+    "ffn_minus_logreg": {
+      "observed_difference": 0.011723694012309493,
+      "ci_95": [
+        -0.020193667444634154,
+        0.04515518520837895
+      ],
+      "share_model_better": 0.765,
+      "n_books": 639
+    },
+    "cnn_minus_logreg": {
+      "observed_difference": 0.009809551153220408,
+      "ci_95": [
+        -0.02082475748054573,
+        0.04246567455702255
+      ],
+      "share_model_better": 0.7328,
+      "n_books": 639
+    },
+    "ffn_masked_minus_logreg_masked": {
+      "observed_difference": 0.011487756937261562,
+      "ci_95": [
+        -0.01738901349014255,
+        0.042025391309437
+      ],
+      "share_model_better": 0.7766,
+      "n_books": 639
+    },
+    "cnn_masked_minus_logreg_masked": {
+      "observed_difference": -0.005091649694501044,
+      "ci_95": [
+        -0.04542827866145776,
+        0.03488492074460116
+      ],
+      "share_model_better": 0.393,
+      "n_books": 639
+    }
+  },
+  "settings": {
+    "n_bootstrap": 5000,
+    "seed": 42,
+    "unit": "book_id"
+  }
+}
