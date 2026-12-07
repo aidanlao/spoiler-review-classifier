@@ -2,7 +2,8 @@
 TF-IDF features, majority-class baseline and logistic regression.
 
 Run from the repo root:
-    python models/train_logreg.py
+    python models/train_logreg.py            # original text
+    python models/train_logreg.py --masked   # masked names/places (same split, same tuning)
 
 Reads the book-based splits made by dataset/create_dataset.py:
     dataset/{training,validation,testing}_goodreads_reviews.csv
@@ -10,6 +11,8 @@ and writes to models/output/:
     {validation,test}_predictions.csv    - each review's label and each model's prediction
     logreg.joblib                        - fitted vectorizer + final logistic regression
     results.json                         - split sizes, tuning grid and scores
+With --masked the files are logreg_masked.joblib and results_logreg_masked.json, and the
+prediction columns are pred_logreg_masked / prob_logreg_masked.
 Scoring is done with evaluation.py.
 
 Overall the script does 7 things in order:
@@ -24,6 +27,7 @@ Overall the script does 7 things in order:
 # ---------------------------------------------------------------------------
 # IMPORTS
 # ---------------------------------------------------------------------------
+import argparse             # to read --masked from the command line
 import json                 # to save results.json
 from pathlib import Path    # to build file paths that work on any computer (Mac/Windows/Linux)
 
@@ -35,6 +39,7 @@ from sklearn.linear_model import LogisticRegression          # our model
 
 # Our own scoring functions from evaluation.py (same folder)
 from evaluation import evaluate, format_scores, top_weighted_terms
+from common import load_data, save_predictions, suffix
 
 # ---------------------------------------------------------------------------
 # SETTINGS
@@ -43,17 +48,7 @@ from evaluation import evaluate, format_scores, top_weighted_terms
 # (same convention as the tutorials and assignments).
 SEED = 42
 
-# File locations. ROOT is the repo folder, found from where THIS file lives
-# (models/train_logreg.py -> go up two levels), so the script works no matter
-# which folder you run it from.
-ROOT = Path(__file__).resolve().parent.parent
-DATASET = ROOT / "dataset"                          # where create_dataset.py saves the splits
-SPLIT_FILES = {                                     # our name for each split -> file name
-    "train": "training_goodreads_reviews.csv",
-    "validation": "validation_goodreads_reviews.csv",
-    "test": "testing_goodreads_reviews.csv",
-}
-OUT = ROOT / "models" / "output"                    # where everything this script makes is saved
+OUT = Path(__file__).resolve().parent / "output"    # where everything this script makes is saved
 
 # TF-IDF settings (see the Features section of the report)
 TFIDF_PARAMS = dict(
@@ -78,20 +73,8 @@ CLASS_WEIGHTS = [None, "balanced"]
 
 
 # ---------------------------------------------------------------------------
-# LOADING THE SPLITS
+# DESCRIBING THE SPLITS (loading is in common.py)
 # ---------------------------------------------------------------------------
-def load_split(name: str) -> pd.DataFrame:
-    """
-    Load one of the book-based splits made by dataset/create_dataset.py.
-    Each split is a DataFrame (table): one row per review, one column per field.
-    """
-    d = pd.read_csv(DATASET / SPLIT_FILES[name])
-    # Replace any empty review text with "" and make sure everything is a string,
-    # so the vectorizer doesn't crash on a missing value
-    d["review_text"] = d["review_text"].fillna("").astype(str)
-    return d
-
-
 def describe(name: str, d: pd.DataFrame) -> dict:
     """Summary of one split. Used for the split table in the report."""
     return {
@@ -103,7 +86,9 @@ def describe(name: str, d: pd.DataFrame) -> dict:
     }
 
 
-def main():
+def main(masked: bool = False):
+    sfx = suffix(masked)  # "" or "_masked", added to file and column names
+
     # -----------------------------------------------------------------------
     # 1. LOAD THE THREE SPLITS
     # -----------------------------------------------------------------------
@@ -111,7 +96,8 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
 
     # The split itself is done by book in dataset/create_dataset.py (see split_dataset there)
-    train, val, test = load_split("train"), load_split("validation"), load_split("test")
+    data = load_data(masked)
+    train, val, test = data["train"], data["validation"], data["test"]
 
     # -----------------------------------------------------------------------
     # 2. CHECK THE SPLIT IS BY BOOK
@@ -136,12 +122,12 @@ def main():
 
     # fit_transform on TRAINING ONLY: learns the vocabulary and how rare each word is,
     # then converts the training reviews.
-    X_train = vec.fit_transform(train["review_text"])
+    X_train = vec.fit_transform(train["text"])
     # transform (no fit) for validation/test: uses the training vocabulary, learns nothing new.
     # Same idea as scaling with training statistics in Tutorial 3. Words that only appear
     # in validation/test books are ignored, like they would be for a brand-new book.
-    X_val = vec.transform(val["review_text"])
-    X_test = vec.transform(test["review_text"])
+    X_val = vec.transform(val["text"])
+    X_test = vec.transform(test["text"])
 
     # The answers (0 = no spoiler, 1 = spoiler) as arrays.
     # y_test isn't needed here because the test set is scored from the saved predictions below.
@@ -183,7 +169,7 @@ def main():
     final = LogisticRegression(C=best["C"], class_weight=best_cw, solver="liblinear", max_iter=1000, random_state=SEED)
     final.fit(X_train, y_train)
     # Save the vectorizer and model together so evaluation.py can reload them without retraining
-    joblib.dump({"vectorizer": vec, "model": final}, OUT / "logreg.joblib")
+    joblib.dump({"vectorizer": vec, "model": final}, OUT / f"logreg{sfx}.joblib")
 
     # -----------------------------------------------------------------------
     # 6. SAVE PREDICTIONS AND RESULTS
@@ -198,18 +184,18 @@ def main():
         "best": {"C": best["C"], "class_weight": best["class_weight"]},
     }
     for name, d, X in (("validation", val, X_val), ("test", test, X_test)):
-        preds = d.copy()                                # copy the reviews table for this split
-        preds["pred_baseline"] = baseline.predict(X)    # baseline's 0/1 prediction (always 0)
-        preds["pred_logreg"] = final.predict(X)         # logistic regression's 0/1 prediction
         # predict_proba gives [P(no spoiler), P(spoiler)] for each review; [:, 1] keeps P(spoiler).
         # Useful for finding confident mistakes (e.g. P(spoiler) = 0.95 but it wasn't a spoiler).
         # A review is predicted as a spoiler when this is >= 0.5.
-        preds["prob_logreg"] = final.predict_proba(X)[:, 1]
-        preds.to_csv(OUT / f"{name}_predictions.csv", index=False)
+        baseline_pred, logreg_pred = baseline.predict(X), final.predict(X)
+        columns = {f"pred_logreg{sfx}": logreg_pred, f"prob_logreg{sfx}": final.predict_proba(X)[:, 1]}
+        if not masked:  # the baseline ignores the text, so masking doesn't change it
+            columns = {"pred_baseline": baseline_pred, **columns}
+        save_predictions(name, d, columns)
         # Score both models with our evaluate() from evaluation.py
         results[name] = {
-            "baseline": evaluate(preds["has_spoiler"], preds["pred_baseline"]),
-            "logreg": evaluate(preds["has_spoiler"], preds["pred_logreg"]),
+            "baseline": evaluate(d["has_spoiler"], baseline_pred),
+            "logreg": evaluate(d["has_spoiler"], logreg_pred),
         }
 
     # The 20 words with the largest positive weights (push toward spoiler)
@@ -219,7 +205,7 @@ def main():
     results["top_non_spoiler_terms"] = non_spoiler_terms["term"].tolist()
 
     # Write everything to results.json (indent=2 makes it readable)
-    with open(OUT / "results.json", "w") as f:
+    with open(OUT / ("results_logreg_masked.json" if masked else "results.json"), "w") as f:
         json.dump(results, f, indent=2)
 
     # -----------------------------------------------------------------------
@@ -239,4 +225,6 @@ def main():
 # Only run main() when this file is run directly (python models/train_logreg.py).
 # If another file imports this one (e.g. to reuse load_split), nothing trains automatically.
 if __name__ == "__main__":
-    main()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--masked", action="store_true", help="train on review_text_masked")
+    main(ap.parse_args().masked)

@@ -1,0 +1,56 @@
+{
+  "spacy_model": "en_core_web_sm",
+  "placeholders": {
+    "PERSON": "maskedperson",
+    "GPE": "maskedlocation",
+    "LOC": "maskedlocation"
+  },
+  "splits": {
+    "training": {
+      "reviews": 8015,
+      "entities_replaced": {
+        "PERSON": 29695,
+        "LOC": 792,
+        "GPE": 5729
+      },
+      "entities_replaced_total": 36216,
+      "share_reviews_with_replacement": 0.7061759201497193,
+      "share_with_replacement_spoiler": 0.925512104283054,
+      "share_with_replacement_non_spoiler": 0.650999375390381,
+      "mean_replacements_spoiler": 8.490999379267535,
+      "mean_replacements_non_spoiler": 3.519206745783885
+    },
+    "validation": {
+      "reviews": 1014,
+      "entities_replaced": {
+        "PERSON": 3775,
+        "LOC": 103,
+        "GPE": 755
+      },
+      "entities_replaced_total": 4633,
+      "share_reviews_with_replacement": 0.6982248520710059,
+      "share_with_replacement_spoiler": 0.8932038834951457,
+      "share_with_replacement_non_spoiler": 0.6485148514851485,
+      "mean_replacements_spoiler": 7.844660194174757,
+      "mean_replacements_non_spoiler": 3.733910891089109
+    },
+    "testing": {
+      "reviews": 971,
+      "entities_replaced": {
+        "PERSON": 3591,
+        "GPE": 807,
+        "LOC": 93
+      },
+      "entities_replaced_total": 4491,
+      "share_reviews_with_replacement": 0.7023686920700309,
+      "share_with_replacement_spoiler": 0.9234972677595629,
+      "share_with_replacement_non_spoiler": 0.6510152284263959,
+      "mean_replacements_spoiler": 8.426229508196721,
+      "mean_replacements_non_spoiler": 3.7423857868020303
+    }
+  },
+  "example": {
+    "before": "This collection dug deeper on some of my favorite characters, including Minerva and Remus. Again, if you're a Potterhead, this is for you. \n Pages: 68",
+    "after": "This collection dug deeper on some of my favorite characters, including maskedperson and maskedlocation. Again, if you're a Potterhead, this is for you. \n Pages: 68"
+  }
+}

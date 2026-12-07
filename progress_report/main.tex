@@ -224,12 +224,12 @@ The model is evaluated through precision, recall and F1 on the spoiler class, wh
 The validation confusion matrix (Figure \ref{fig:validation_matrix}) shows how the model behaves on the data we tuned on: of the 324 reviews flagged as spoilers, 191 are false alarms, and 73 of the 206 real spoilers are missed. The test confusion matrix (Figure \ref{fig:test_matrix}) shows the same pattern on unseen reviews. Of the 299 reviews the model flags as spoilers, 177 (59\%) are false alarms, while 61 of the 183 real spoilers (33\%) are missed. This is the precision-for-recall trade-off created by the balanced class weights. In practice, a reader using this filter would lose many harmless reviews, though most spoilers would still be caught. 
 
 \begin{figure}[t]
-  \includegraphics[width=\columnwidth]{models/output/confusion_matrices_validation.png}
+  \includegraphics[width=\columnwidth]{../models/output/confusion_matrices_validation.png}
   \caption{validation matrix}
   \label{fig:validation_matrix}
   
   \includegraphics[width=\columnwidth]
-  {models/output/confusion_matrices_test.png}
+  {../models/output/confusion_matrices_test.png}
   \caption{test matrix}
   \label{fig:test_matrix}
 \end{figure}

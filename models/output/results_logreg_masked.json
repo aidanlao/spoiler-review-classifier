@@ -1,0 +1,235 @@
+{
+  "splits": [
+    {
+      "split": "train",
+      "reviews": 8015,
+      "books": 5108,
+      "spoilers": 1611,
+      "spoiler_share": 0.20099812850904553
+    },
+    {
+      "split": "validation",
+      "reviews": 1014,
+      "books": 639,
+      "spoilers": 206,
+      "spoiler_share": 0.20315581854043394
+    },
+    {
+      "split": "test",
+      "reviews": 971,
+      "books": 639,
+      "spoilers": 183,
+      "spoiler_share": 0.18846549948506694
+    }
+  ],
+  "vocab_size": 50000,
+  "tfidf": {
+    "lowercase": true,
+    "ngram_range": [
+      1,
+      2
+    ],
+    "min_df": 2,
+    "max_df": 0.9,
+    "sublinear_tf": true,
+    "max_features": 50000
+  },
+  "grid": [
+    {
+      "C": 0.01,
+      "class_weight": "none",
+      "accuracy": 0.796844181459566,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    {
+      "C": 0.1,
+      "class_weight": "none",
+      "accuracy": 0.796844181459566,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    {
+      "C": 1,
+      "class_weight": "none",
+      "accuracy": 0.8057199211045365,
+      "precision": 0.5737704918032787,
+      "recall": 0.16990291262135923,
+      "f1": 0.2621722846441948
+    },
+    {
+      "C": 10,
+      "class_weight": "none",
+      "accuracy": 0.7958579881656804,
+      "precision": 0.4957983193277311,
+      "recall": 0.28640776699029125,
+      "f1": 0.3630769230769231
+    },
+    {
+      "C": 100,
+      "class_weight": "none",
+      "accuracy": 0.796844181459566,
+      "precision": 0.5,
+      "recall": 0.3106796116504854,
+      "f1": 0.3832335329341317
+    },
+    {
+      "C": 0.01,
+      "class_weight": "balanced",
+      "accuracy": 0.6676528599605522,
+      "precision": 0.34942528735632183,
+      "recall": 0.7378640776699029,
+      "f1": 0.47425897035881437
+    },
+    {
+      "C": 0.1,
+      "class_weight": "balanced",
+      "accuracy": 0.6952662721893491,
+      "precision": 0.3676092544987147,
+      "recall": 0.6941747572815534,
+      "f1": 0.48067226890756304
+    },
+    {
+      "C": 1,
+      "class_weight": "balanced",
+      "accuracy": 0.7416173570019724,
+      "precision": 0.4125,
+      "recall": 0.6407766990291263,
+      "f1": 0.5019011406844106
+    },
+    {
+      "C": 10,
+      "class_weight": "balanced",
+      "accuracy": 0.7800788954635108,
+      "precision": 0.4622222222222222,
+      "recall": 0.5048543689320388,
+      "f1": 0.48259860788863107
+    },
+    {
+      "C": 100,
+      "class_weight": "balanced",
+      "accuracy": 0.7830374753451677,
+      "precision": 0.4631578947368421,
+      "recall": 0.42718446601941745,
+      "f1": 0.4444444444444445
+    }
+  ],
+  "best": {
+    "C": 1,
+    "class_weight": "balanced"
+  },
+  "validation": {
+    "baseline": {
+      "accuracy": 0.796844181459566,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "confusion_matrix": [
+        [
+          808,
+          0
+        ],
+        [
+          206,
+          0
+        ]
+      ]
+    },
+    "logreg": {
+      "accuracy": 0.7416173570019724,
+      "precision": 0.4125,
+      "recall": 0.6407766990291263,
+      "f1": 0.5019011406844106,
+      "confusion_matrix": [
+        [
+          620,
+          188
+        ],
+        [
+          74,
+          132
+        ]
+      ]
+    }
+  },
+  "test": {
+    "baseline": {
+      "accuracy": 0.811534500514933,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "confusion_matrix": [
+        [
+          788,
+          0
+        ],
+        [
+          183,
+          0
+        ]
+      ]
+    },
+    "logreg": {
+      "accuracy": 0.7497425334706488,
+      "precision": 0.4025974025974026,
+      "recall": 0.6775956284153005,
+      "f1": 0.505091649694501,
+      "confusion_matrix": [
+        [
+          604,
+          184
+        ],
+        [
+          59,
+          124
+        ]
+      ]
+    }
+  },
+  "top_spoiler_terms": [
+    "maskedperson",
+    "he",
+    "was",
+    "maskedlocation",
+    "that",
+    "also",
+    "ending",
+    "killed",
+    "don",
+    "then",
+    "scene",
+    "no",
+    "sex",
+    "that maskedperson",
+    "end",
+    "why",
+    "died",
+    "the end",
+    "she",
+    "after"
+  ],
+  "top_non_spoiler_terms": [
+    "read",
+    "review",
+    "alert",
+    "spoiler alert",
+    "school",
+    "beautiful",
+    "http",
+    "com",
+    "hot",
+    "reading",
+    "blog",
+    "past",
+    "review to",
+    "start",
+    "story that",
+    "better",
+    "that is",
+    "to come",
+    "reading this",
+    "to read"
+  ]
+}

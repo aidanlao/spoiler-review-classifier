@@ -137,11 +137,11 @@ Each review is represented as a bag-of-words vector weighted by TF-IDF (term fre
 
 The vectorizer is fit on the training set only and then applied to the validation and test sets. This way, words that only occur in held-out books do not enter the vocabulary, which matches how the model would be used on new books.
 
-One weakness of the cap is that many terms are tied in frequency at the cutoff. Of the terms that occur in at least two reviews, 45{,}083 have a count above 5 and 8{,}792 have a count of exactly 5, so 4{,}917 of the latter are chosen arbitrarily. Which ones are kept depends on the environment. Redrawing these ties at random six times moved the logistic regression F1 between 0.496 and 0.507 on validation and between 0.501 and 0.510 on test. We therefore do not read meaning into differences of about 0.01, and all numbers in Section~\ref{sec:implementation} come from a single environment. They differ slightly from our progress report, whose numbers we could not reproduce exactly from the same data and settings; this tie-breaking is the likely cause.
+One weakness of the cap is that many terms are tied at the cutoff. After the \texttt{min\_df} and \texttt{max\_df} filters, 45{,}083 terms occur more than 5 times in the training set, and all of them are kept. That leaves 4{,}917 slots for the 8{,}792 terms that occur exactly 5 times. Since these terms are tied, which 4{,}917 of them are kept is decided by the sort order, which depends on the software environment. Redrawing these ties at random six times moved the logistic regression F1 between 0.496 and 0.507 on validation and between 0.501 and 0.510 on test. We therefore do not read meaning into differences of about 0.01, and all numbers in Section~\ref{sec:implementation} come from a single environment. They differ slightly from our progress report, whose numbers we could not reproduce exactly from the same data and settings; this tie-breaking is the likely cause.
 
 \paragraph{Masked inputs.}
 Wan et al.\ found that spoiler language tends to be book-specific \citep{wan-etal-2019-fine}. Since our validation and test books never appear in training, a character name learned from one book cannot help on another. To test this we give every model a second version of its input, in which people and places are replaced by the placeholders from Section~\ref{sec:masking}. The TF-IDF settings, tokenizer and tuning grid stay the same, and the vectorizer or vocabulary is refit on the masked training text. Because both placeholders are single lowercase words, they become ordinary features: a model can still learn that \emph{a person was mentioned} without learning who.
-% TODO [AIDAN]: one sentence on what masking does to the vocabulary, once Sky's masked CSVs are final.
+Masking removes 8{,}648 of the 147{,}268 terms that occur in at least two training reviews, mostly character and author names such as \emph{abigail} or \emph{adarlan}, and adds 3{,}774 new bigrams around the placeholders, such as \emph{that maskedperson}. Because the 50{,}000-term cap still applies, the freed slots go to the next most frequent ordinary terms.
 
 \paragraph{Word embeddings for the CNN.}
 TF-IDF discards word order beyond bigrams. The CNN instead reads each review as a sequence of word vectors. We lowercase the text and split it into words and numbers, keeping contractions such as \emph{don't} whole. The vocabulary is the 20{,}000 most frequent words that occur at least twice in the training set, plus a padding and an unknown token. Only 1.4\% of training tokens, and 2.5\% and 2.4\% of validation and test tokens, are unknown. The embeddings have 100 or 200 dimensions (tuned), start at random and are learned with the rest of the network, so they are fitted to this task but only ever see 8{,}015 reviews. Every review is padded with the padding token, or cut, to the same fixed length, so a prediction does not depend on which other reviews share its batch.
@@ -191,8 +191,7 @@ We tuned two hyperparameters on the validation set: $C \in \{0.01, 0.1, 1, 10, 1
 Class weighting mattered far more than $C$. With equal weights and strong regularization, the model collapses to the baseline and predicts no spoilers. Even at its best, it finds fewer than a third of the spoilers. Balanced weights raise recall substantially at the cost of some precision, and every balanced setting beats every equal-weight setting on F1. The selected model uses balanced weights and $C=1$, reaching a validation F1 of 0.493 (precision 0.405, recall 0.631), against 0 for the baseline.
 
 \paragraph{Logistic regression on masked text.}
-% TODO [AIDAN]: result. Run: python models/train_logreg.py --masked
-We repeat the same grid on the masked text. The selected setting may differ, since masking changes the vocabulary.
+We repeat the same grid on the masked text. The same setting wins (balanced weights, $C=1$), with a validation F1 of 0.502 (precision 0.412, recall 0.641) against 0.493 unmasked. The largest coefficient for the spoiler class now belongs to \emph{maskedperson}, and \emph{maskedlocation} is fourth, ahead of \emph{ending} and \emph{killed}. The model has not stopped using names; it has learned that naming characters at all is a spoiler cue. This matches the masking statistics in Section~\ref{sec:masking}: 93\% of training spoiler reviews contain at least one masked person or place, against 65\% of non-spoilers.
 
 \paragraph{Training the neural models.}
 Both neural models output one logit $z_i$ per review and share a training procedure. The loss is binary cross-entropy with a weight on the spoiler class,
@@ -219,7 +218,7 @@ Each model was tuned over 16 settings. For the FFN these were one hidden layer o
 
 \paragraph{Ablations.}
 Table~\ref{tab:ablations} changes one thing at a time in the selected models, keeping their other settings. Class weighting matters most for the FFN: without it, F1 falls from 0.512 to 0.346 because recall drops to 0.24, the same pattern we saw with equal weights in logistic regression. The CNN drops less on average (0.507 to 0.453), but varies much more between seeds. Cutting reviews at 256 tokens lowers the CNN's mean F1 from 0.507 to 0.486. The direction fits the observation that spoilers come late, but the gap is only moderate compared with the seed-to-seed variation. Table~\ref{tab:val-results} gives the second ablation, masked against unmasked input for each model.
-% TODO [AIDAN]: discuss masking results.
+Masking changes little. On validation, logistic regression goes from 0.493 to 0.502 and the selected FFN and CNN runs from 0.513 to 0.520 and from 0.528 to 0.529, but these single-run gains are within the tie-breaking noise of about 0.01 described in Section~\ref{sec:features}. Over five seeds the masked networks are, if anything, slightly worse on validation ($0.505 \pm 0.008$ for the FFN and $0.504 \pm 0.014$ for the CNN, against 0.512 and 0.507 unmasked; Table~\ref{tab:ablations}). On test the masked FFN averages $0.515 \pm 0.004$ against 0.510, while the masked CNN drops to $0.483 \pm 0.017$ against 0.505 and becomes less stable. Tuning also selects different settings on masked text: the FFN prefers the higher learning rate and peaks at the first epoch, and the CNN prefers 200-dimensional embeddings with dropout 0.5 and learning rate $10^{-3}$. We read this as a null result for masking. Specific names seem to carry little signal that transfers to unseen books, apart from series whose characters recur across books. What does transfer, the fact that a review talks about characters at all, survives masking through the placeholders, as the logistic regression coefficients show. Masking therefore neither helps nor clearly hurts, and it does not change which model we select.
 
 \begin{table}[t]
   \centering
@@ -233,9 +232,11 @@ Table~\ref{tab:ablations} changes one thing at a time in the selected models, ke
     CNN & none                 & $0.507 \pm 0.012$ \\
     CNN & no class weight      & $0.453 \pm 0.039$ \\
     CNN & max length 256       & $0.486 \pm 0.013$ \\
+    FFN & masked input         & $0.505 \pm 0.008$ \\
+    CNN & masked input         & $0.504 \pm 0.014$ \\
     \hline
   \end{tabular}
-  \caption{\label{tab:ablations}Ablations on unmasked text: validation spoiler-class F1, mean $\pm$ standard deviation over five seeds.}
+  \caption{\label{tab:ablations}Ablations: validation spoiler-class F1, mean $\pm$ standard deviation over five seeds. Each row changes one thing from the selected model on unmasked text; the masked rows use the setting re-tuned on masked text.}
 \end{table}
 
 \paragraph{Which model wins.}
@@ -252,14 +253,14 @@ We expected the neural models to win more clearly. They mainly shift the trade-o
     \hline
     Majority      & --  & 0.000 & 0.000 & 0.000 \\
     LogReg        & no  & 0.405 & 0.631 & 0.493 \\
-    LogReg        & yes & TODO & TODO & TODO \\
+    LogReg        & yes & 0.412 & 0.641 & 0.502 \\
     FFN (TF-IDF)  & no  & 0.393 & 0.738 & 0.513 \\
-    FFN (TF-IDF)  & yes & TODO & TODO & TODO \\
+    FFN (TF-IDF)  & yes & 0.393 & 0.772 & 0.520 \\
     CNN           & no  & 0.419 & 0.714 & 0.528 \\
-    CNN           & yes & TODO & TODO & TODO \\
+    CNN           & yes & 0.457 & 0.626 & 0.529 \\
     \hline
   \end{tabular}
-  \caption{\label{tab:val-results}Validation spoiler-class precision (P), recall (R) and F1 for every model (ablation over masking). TODO [AIDAN]: masked rows, waiting on the masked CSVs.}
+  \caption{\label{tab:val-results}Validation spoiler-class precision (P), recall (R) and F1 for every model (ablation over masking). Each neural row is the selected single run; five-seed means are in Table~\ref{tab:ablations}.}
 \end{table}
 
 % ======================================================================
