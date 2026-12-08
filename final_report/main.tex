@@ -244,7 +244,7 @@ All three trained models beat the majority baseline (F1 of 0) by a wide margin. 
 
 We expected the neural models to win more clearly. They mainly shift the trade-off: they find more spoilers (test recall of 0.79 for the FFN and 0.72 for the CNN, against 0.66) at slightly lower precision (0.376 and 0.393 against 0.399). Average precision, which does not depend on the 0.5 threshold, is if anything highest for logistic regression on test (0.477, against 0.473 for the FFN and 0.462 for the CNN), so the networks do not rank reviews better. Three explanations seem likely. First, the training set contains only 1{,}611 spoiler reviews, few for learning embeddings from scratch. Second, the strongest cues are plot-retelling words that logistic regression already captures. Third, the labels come from whether a reviewer used spoiler tags, so untagged spoilers count as errors whatever the model. Pretrained embeddings or more training data would be natural next steps.
 
-\begin{table}[t]
+\begin{table}[h]
   \centering
   \small
   \begin{tabular}{lcrrr}
@@ -273,9 +273,14 @@ We expected the neural models to win more clearly. They mainly shift the trade-o
 %   - were the progress-report metrics adequate? (e.g. add PR-AUC / threshold analysis?)
 %   - final TEST results for all models (table below), test set used once at the end.
 
+% Describe the evaluation strategy. What are your train/validation/test
+% splits (size and label distributions)? Are you using cross-validation? What metrics are you
+% using for evaluation? Did you find that your metrics from the progress report stage were
+% adequate?
+
 We split the 10{,}000 reviews into training, validation and test sets with \texttt{GroupShuffleSplit}, using \texttt{book\_id} as the group. First 80\% of the books go to training, then the remaining books are split evenly between validation and test. Every review of a given book therefore appears in exactly one set, and the script checks that no book is shared between sets. This tests whether the model can find spoilers in reviews of books it has never seen, rather than memorizing plot details of specific books. Because books have different numbers of reviews, the split is close to, but not exactly, 80/10/10 by review count. Table~\ref{tab:splits} shows the result. The spoiler share stays close to 20\% in every set.
 
-\begin{table}[t]
+\begin{table}[h]
   \centering
   \small
   \begin{tabular}{lrrr}
@@ -291,11 +296,12 @@ We split the 10{,}000 reviews into training, validation and test sets with \text
 \end{table}
 
 % Progress-report text; update for all models.
-The model is evaluated through precision, recall and F1 on the spoiler class, which is treated as the positive class. We compare against a majority-class baseline, as earlier mentioned in Section~\ref{sec:implementation}. Table \ref{tab:test-results} shows the results. The balanced logistic regression reaches a test F1 of 0.498, with precision of 0.399 and recall of 0.661. This is far above the majority baseline (F1 of 0), and the test score is nearly identical to the validation F1 of 0.493, so the tuning did not overfit the validation set. 
 
-% TODO [HANNA]: were the progress-report metrics adequate? PR curves / PR-AUC, cross-validation, new models.
+We evaluate every model on the spoiler class, which we treat as the positive class, and report precision, recall and F1 for it. We also report accuracy, but mainly to show why it is not a useful measure for this task. Because only about one in five reviews contains a spoiler, the majority baseline reaches 79.7\% accuracy on the validation set without finding a single spoiler, as earlier mentioned in Section~\ref{sec:implementation}.
 
-\begin{table}[t]
+We use one fixed split by book instead of cross-validation. The validation set is part of the training procedure for the neural models: after every epoch, the model is scored on it to decide when to stop, and this is done for each of the 16 hyperparameter settings per model. Cross-validation would have to group the folds by book, since otherwise reviews of the same book could appear in both training and validation folds, which is the leakage our split is designed to prevent. The downside of a single split is that the scores depend on which 639 books ended up in the test set. We measure this uncertainty in two other ways. We retrain each selected network with five random seeds, and we resample the test books with replacement to get confidence intervals for the F1 differences between models, as discussed in Section~\ref{sec:implementation}. The final test scores are shown in Table \ref{tab:test-results}.
+
+\begin{table}[h]
   \centering
   \small
   \setlength{\tabcolsep}{4pt}
@@ -315,6 +321,15 @@ The model is evaluated through precision, recall and F1 on the spoiler class, wh
   \caption{\label{tab:test-results}Test-set accuracy and spoiler-class precision (P), recall (R) and F1 for every model. Each neural row is the selected single run; five-seed means are in Section~\ref{sec:implementation}.}
 \end{table}
 
+% TODO [HANNA]: were the progress-report metrics adequate? PR curves / PR-AUC, cross-validation, new models.
+
+The metrics from the progress report were only partly adequate. In the progress report we had only one model, logistic regression, and evaluated it with precision, recall, F1 and confusion matrices at a threshold of 0.5. With several models, F1 at one threshold is harder to compare, because each model balances precision and recall differently. On the test set, for example, the unmasked FFN finds more spoilers than the unmasked logistic regression (recall 0.79 against 0.66), but it also gives more false alarms. We therefore added three things. First, we report average precision: figure \ref{fig:pr_curves_test} shows the precision-recall curves on the test set for all models, that is, the precision and recall a model would get at every possible threshold. Second, we trained each selected network with five random seeds to see how much the results vary between runs. Third, we used a bootstrap over the test books to check whether the F1 differences between models could be due to chance.
+
+\begin{figure}[t]
+  \includegraphics[width=\columnwidth]{figures/pr_curves_test.png}
+  \caption{\label{fig:pr_curves_test}Precision-recall curves on the test set for all models.}
+\end{figure}
+
 % ======================================================================
 \section{Progress}
 \label{sec:progress}
@@ -324,10 +339,24 @@ The model is evaluated through precision, recall and F1 on the spoiler class, wh
 %   For each: did we do it? did it change? why? Mention TA feedback on the progress report if any.
 % TODO [HANNA]
 
-% ======================================================================
+We followed most of the plan from our progress report, even though some of it changed along the way.
+
+The first step was name and place masking, and we carried it out as planned using spaCy's named entity recognizer where names of people/characters and locations were replaced with a placeholder. However, one detail changed from the plan. We had planned to use placeholders such as [PERSON] and [LOCATION], but our TF-IDF lowercases the text and ignores punctuation, so [PERSON] would have turned into the ordinary word person. We therefore used single lowercase words instead, maskedperson and maskedlocation. We planned on looking into masking
+terms that appear mostly in one book or book series but did not do that because of time limitations.
+
+The plan was also only to rerun logistic regression on the masked text. Instead, we trained every model on both the original and the masked text, so that we could see the effect of masking on all three models, as discussed in Section \ref{sec:implementation}. 
+
+We built the two neural networks in the planned order: first a feed-forward network on the same TF-IDF features as logistic regression, then a CNN over word embeddings. In addition to the learning rate, hidden size and dropout, we also tuned weight decay for the feed-forward network. For the CNN, we had planned to check that a fixed review length does not cut away spoilers that appear late in a review. Because a common cutoff of 256 tokens would have shortened more than half of the spoiler reviews in our training set, we cut reviews at 1,000 tokens instead.
+
+The training setup followed the plan: binary cross-entropy, the Adam optimizer, spoiler reviews weighted about four times higher in the loss, and early stopping on validation F1. We added one rule to the early stopping: training does not stop while the model still predicts no spoilers at all.
+
+Finally, we added three things to the evaluation that were not in the plan: five random seeds per selected network, a bootstrap over the test books, and average precision. We added them because a single F1 score at one threshold was not enough to compare several models, as mentioned in Section \ref{sec:eval}.
+
+
 \section{Error Analysis}
 \label{sec:errors}
 % [HANNA + SKY] (20%) ~1.5 pages total. Must be systematic, with figures/stats/examples.
+
 
 \subsection{Quantitative Analysis}
 \label{sec:errors-quant}
@@ -335,37 +364,73 @@ The model is evaluated through precision, recall and F1 on the spoiler class, wh
 %   LogReg terms before vs after masking, what each model is good and bad at, fixes.
 % TODO [HANNA]: the text below is LogReg-only, from the progress report; extend to all models.
 
-The validation confusion matrix (Figure \ref{fig:cm-val}) shows how the model behaves on the data we tuned on: of the 324 reviews flagged as spoilers, 191 are false alarms, and 73 of the 206 real spoilers are missed. The test confusion matrix (Figure \ref{fig:cm-test}) shows the same pattern on unseen reviews. Of the 299 reviews the model flags as spoilers, 177 (59\%) are false alarms, while 61 of the 183 real spoilers (33\%) are missed. This is the precision-for-recall trade-off created by the balanced class weights. In practice, a reader using this filter would lose many harmless reviews, though most spoilers would still be caught. 
+\begin{figure*}[h]
+  \centering
+  \includegraphics[width=0.32\textwidth]{figures/confusion_matrix_test_logreg.png}\hfill
+  \includegraphics[width=0.32\textwidth]{figures/confusion_matrix_test_ffn.png}\hfill
+  \includegraphics[width=0.32\textwidth]{figures/confusion_matrix_test_cnn.png}
+  \caption{\label{fig:cm-test}Test-set confusion matrices of logistic regression, the FFN and the CNN (unmasked).}
+\end{figure*}
 
-Inspecting the learned weights shows that the strongest spoiler features are plot-retelling words: \emph{killed}, \emph{died}, \emph{ending}, \emph{the end}, \emph{scene}, \emph{cheating}, and the pronouns \emph{he} and \emph{she}. The strongest non-spoiler features are about the review itself rather than the plot: \emph{read}, \emph{review}, \emph{blog}, \emph{publisher}, \emph{http}. Interestingly, \emph{spoiler alert} points toward non-spoiler, likely because reviewers use the phrase to promise a spoiler-free review.
+To find out where the models go wrong, we look at their confusion matrices, at how their errors depend on review length, and at the reviews where two models disagree. All numbers in this section are for the test set and the unmasked models. We only show the unmasked models, since masking made little difference and the error patterns of the masked models are the same. 
+Figure \ref{fig:cm-test} shows the confusion matrices of logistic regression, the FFN and the CNN. All three models make the same kind of mistake where false alarms are much more common than missed spoilers. Of the 303 reviews logistic regression flags as spoilers, 60\% are false alarms, and it misses 34\% of the real spoilers. The FFN flags more reviews, missing only 21\% spoilers, but 62\% are false alarms. The CNN instead lies in between: 61\% are false alarms, and it misses 28\% spoilers. The models are therefore good at catching spoilers but bad at leaving harmless reviews alone, and they mainly differ in how far they push this trade-off. A reader using any of these filters would lose many harmless reviews, though most spoilers would be caught.
 
-\begin{table}[t]
+% \begin{figure}[h]
+%   \includegraphics[width=\columnwidth]{figures/confusion_matrix_test_logreg.png}
+%   \caption{\label{fig:cm-logreg}Test confusion matrix for logistic regression.}
+% \end{figure}
+
+% \begin{figure}[h]
+%   \includegraphics[width=\columnwidth]{figures/confusion_matrix_test_ffn.png}
+%   \caption{\label{fig:cm-ffn}Test confusion matrix for FFN.}
+% \end{figure}
+
+% \begin{figure}[h]
+%   \includegraphics[width=\columnwidth]{figures/confusion_matrix_test_cnn.png}
+%   \caption{\label{fig:cm-cnn}Test confusion matrix for CNN.}
+% \end{figure}
+
+% Table~\ref{tab:weights} shows the strongest spoiler terms of logistic regression before and after masking. Without masking, the strongest terms are plot-retelling words such as \emph{killed}, \emph{died}, \emph{ending}, \emph{the end} and \emph{scene}, and the pronouns \emph{he} and \emph{she}. After masking, \emph{maskedperson} has the largest weight by a clear margin (3.670), \emph{maskedlocation} is fourth, and the bigram \emph{that maskedperson} is also among the top 20. The other strong terms stay almost the same. Single names are too rare to get large weights, but once all names share one placeholder, mentioning a character at all becomes the strongest spoiler cue. The strongest non-spoiler terms are the same with and without masking, and they are about the review itself rather than the plot, e.g. \emph{read}, \emph{review}, \emph{blog}, and \emph{http}. \emph{Spoiler alert} also points toward non-spoiler, likely because reviewers use the phrase to promise a spoiler-free review.
+
+% \begin{table}[h]
+%   \centering
+%   \small
+%   \begin{tabular}{lrlr}
+%     \hline
+%     \textbf{Unmasked} & \textbf{Weight} & \textbf{Masked} & \textbf{Weight} \\
+%     \hline
+%     he      &  2.725 & maskedperson   & 3.670 \\
+%     was     &  2.513 & he             & 2.496 \\
+%     that    &  2.320 & was            & 2.430 \\
+%     also    &  2.292 & maskedlocation & 2.247 \\
+%     ending  &  2.116 & that           & 2.176 \\
+%     killed  &  2.070 & also           & 2.144 \\
+%     \hline
+%   \end{tabular}
+%   \caption{\label{tab:weights}Top 5 terms in regards of spoiler weight in logistic regression for masked and unmasked reviews}
+% \end{table}
+
+To see whether the errors follow a pattern, we split the test reviews into three equally large groups by length: short (2–67 words), medium (68–219 words) and long (220–1,430 words). For each group, we compute the share of non-spoilers that are flagged (false positives) and the share of spoilers that are missed (false negatives, shown in table \ref{tab:length}. The conclusion we are able to draw from this data is that classification errors depend strongly on length, and in the same way for all three models. Almost no short review is flagged as a spoiler, so short spoilers are nearly always missed: logistic regression and the CNN miss all of them, and the FFN misses 90\%. Long reviews show the opposite pattern: between 69\% and 82\% of long non-spoilers are flagged, while few long spoilers are missed.
+
+\begin{table}[h]
   \centering
   \small
-  \begin{tabular}{lrlr}
+  \begin{tabular}{lrrrrrr}
     \hline
-    \textbf{Spoiler term} & \textbf{Weight} & \textbf{Non-spoiler term} & \textbf{Weight} \\
+     & \multicolumn{2}{c}{\textbf{Short}} & \multicolumn{2}{c}{\textbf{Medium}} & \multicolumn{2}{c}{\textbf{Long}} \\
+    \textbf{Model} & \textbf{FP} & \textbf{FN} & \textbf{FP} & \textbf{FN} & \textbf{FP} & \textbf{FN} \\
     \hline
-    he      &  2.718 & read          & $-$1.702 \\
-    was     &  2.522 & review        & $-$1.450 \\
-    that    &  2.311 & spoiler alert & $-$1.154 \\
-    also    &  2.290 & alert         & $-$1.133 \\
-    ending  &  2.120 & http          & $-$1.099 \\
-    killed  &  2.081 & com           & $-$1.079 \\
+    LogReg & 0.01 & 1.00 & 0.14 & 0.64 & 0.69 & 0.14 \\
+    FFN    & 0.02 & 0.90 & 0.25 & 0.43 & 0.82 & 0.04 \\
+    CNN    & 0.01 & 1.00 & 0.19 & 0.54 & 0.72 & 0.10 \\
     \hline
   \end{tabular}
-  \caption{\label{tab:weights}Weights for spoiler words and non-spoiler words}
+  \caption{\label{tab:length}Test-set error rates by review length (unmasked models). FP: false positives, FN: false negatives.}
 \end{table}
 
-\begin{figure}[t]
-  \includegraphics[width=\columnwidth]{figures/confusion_matrices_validation.png}
-  \caption{\label{fig:cm-val}Validation confusion matrices. TODO [HANNA]: replace with the final models' matrices.}
-\end{figure}
+% We also compared the predictions of the CNN and logistic regression review by review. On the test set, the CNN is right where logistic regression is wrong for 34 reviews, and logistic regression is right where the CNN is wrong for 44 reviews. For the other 893 of the 971 reviews, the two models are either both right or both wrong. Even though one model reads word order and the other does not, they mostly make the same mistakes. These 78 reviews are examined further in Section [errors-qual].
 
-\begin{figure}[t]
-  \includegraphics[width=\columnwidth]{figures/confusion_matrices_test.png}
-  \caption{\label{fig:cm-test}Test confusion matrices. TODO [HANNA]: replace with the final models' matrices.}
-\end{figure}
+The length results point to two fixes. First, the models could classify single sentences instead of whole reviews, as \citet{wan-etal-2019-fine} do, so that a long review is not flagged simply because it is long. Second, the decision threshold could be set separately for short and long reviews instead of using 0.5 for all of them.
 
 \subsection{Qualitative Analysis}
 \label{sec:errors-qual}
@@ -382,7 +447,7 @@ Sky Quan: TODO
 
 Aidan Lao: Implemented and tuned the logistic regression, feed-forward network and CNN, ran the ablations, and wrote the Features and Inputs and Implementation sections.
 
-Hanna Arendt: TODO
+Hanna Arendt: Extended the evaluation script to test all models. Wrote the Evaluation and Progress sections and the quantitative half of the Error Analysis.
 
 \newpage
 \bibliography{custom}
