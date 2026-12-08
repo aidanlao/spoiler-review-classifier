@@ -40,6 +40,9 @@
 
 Many people browse reviews before starting a book. There are popular platforms like Goodreads to facilitate this, but reviews often contain major spoilers. This can ruin the experience of reading the book and upset readers that just want to hear a high-level overview or opinions. Goodreads lets reviewers hide this content behind spoiler tags, but it is based on trust, since humans decide whether to include the spoiler tags or not. Because of this, readers can have a book spoiled before they ever open it even if it doesn't have a spoiler tag. So, creating a spoiler detector keeps readers safe by checking for untagged spoilers before they are posted, letting readers safely filter through reviews that don't have spoilers. This would make review platforms safer for readers to get a high-level overview of a book without worrying about being spoiled.
 
+In this study, we compared logistic regression, a feed-forward neural network (FFN), and a convolutional neural network (CNN) for detecting spoilers within reviews. We split the data by book to ensure each model is evaluated on how well each model generalizes to books it has never seen during training. To test whether removing book-specific names and locations improved generalization, we used spaCy to replace names and locations with the placeholders maskedperson and maskedlocation. We evaluated the model on masked and unmasked versions and found that masking produced no consistent improvement.
+
+On the unmasked dataset, the FFN had the best results. Achieving a spoiler-class F1 of 0.510, compared with 0.498 for logistic regression and 0.508 for the CNN. It is important to the note the gap between them all is not significant and that the logistic regression model achieved the best average percision, so a simple linear model performed comparable to the neural networks.
 % TODO [SKY]: contribution summary paragraph (2--4 sentences).
 
 \subsection{Related Work}
@@ -61,6 +64,7 @@ There are also more recent work that uses neural networks. Whereas the earlier s
 
 The work most similar to ours is the study our dataset is retrieved from. They developed an end-to-end neural network architecture to detect spoilers based on findings from analyzing their data, such that spoiler language tends to be book-specific \cite{wan-etal-2019-fine}.
 
+Drawing on \cite{wan-etal-2019-fine}'s findings that spoiler language in reviews is often book-specific. We moved to testing whether replacing names of people and places with shared placeholders would help generalize our model for detecting spoilers in books it has never seen before. The placeholders would preserve the fact that a person or place was mentioned but stop the model from drawing conclusions that certain names or places suggested that it was a spoiler.
 % TODO [SKY]: new paragraph on how related work shaped our final approach.
 
 % ======================================================================
@@ -114,6 +118,24 @@ Two example datapoints, with review\_text shortened for readability:
 %     spoiler vs non-spoiler rate of masked tokens
 %   - one before/after example review
 %   - confirm the splits (same review_ids) are unchanged
+
+We added name and place masking to ensure the models don't rely on names and places as spoiler cues. Wan et al.\ found that spoiler language is often specific to individual books. A character or place name may help identify spoilers for one book but offer limited information for another. Replacing specific names with shared placeholders lets the models learn from the presence of a person or place and the words around it instead.
+
+We used spaCy's en_core_web_sm model to identify named entities in the review text. Replacing PERSON entities with maskedperson and both geopolitical entities (GPE) and location (LOC) entities with maskedlocation. We chose single word lowercase placeholders so the TF-IDF vectorizer would treat each one as a distinct token. For example, if we used the placeholder [PERSON], TF-IDF tokenization would drop the brackets and lowercase it to person, misrepresenting the placeholder and instead representing it as the ordinary word, person. A masked and unmasked version of the review is kept, however they have the same review ID in each training, validation, and test split.
+
+Across all 10,000 reviews, we replaced 45,340 entities and 7,050 reviews contained at least one replacement. Masking occured the most in reviews labelled as spoilers, with at least one entity replaced in 92.2\% of spoiler reviews and 65.1\% of non-spoiler reviews.
+
+Below is an example of a review before masking and after:
+
+{\footnotesize
+\begin{verbatim}
+Before:
+“This collection dug deeper on some of my favorite characters, including Minerva and Remus. Again, if you're a Potterhead, this is for you.”
+
+After:
+“This collection dug deeper on some of my favorite characters, including maskedperson and maskedperson. Again, if you're a Potterhead, this is for you.”
+\end{verbatim}
+}
 
 % ======================================================================
 \section{Features and Inputs}
@@ -437,13 +459,19 @@ The length results point to two fixes. First, the models could classify single s
 % [SKY] ~0.75 page: hand-label a sample of false positives and false negatives, report how often each
 %   pattern occurs, show 3--5 high-confidence mistakes as examples, suggest a fix per pattern.
 % TODO [SKY]
+This qualitative error analysis specifically looks at the performance result's of the FFN on the unmasked test dataset. The masked version is ignored since they produce similar results. Furthurmore, all 241 false positives and 38 false negatives from the FFN on the test set were examined. We assigned each review one primary pattern based on its text. The patterns describe what appeared in the reviews.
 
+Among the FFN's 241 false positives, 71 of the 241 (29.5\%) were reviews that focused on commentary/cirticism on the book while also revealing spoilers. For example, in a review of \textit{Beautiful Disaster}, the reviewer explains that the second half felt drawn out and reveals that Travis and Abby break up, reconcile, and eventually marry, as evidence to their point. The model is not able to distinguish between reviews that make comments on the book versus reviews that reveal specific events while making that same criticism. A possible fix is more non-spoiler training examples that use similar language, such as reviews that discuss a charcter's motive but does not reveal specific events.
+
+Within the false positives, 70 of the 241 (29.0\%) were non-spoiler reviews that contained spoilers. For example, a review classified as a non-spoiler of \textit{Pandemonium} states that Alex returns in the book's final sentence. This is a spoiler, however it has been flagged as a non-spoiler. This is because our dataset uses spoiler tags added by Goodread reviewers. Reviewers can forget to add a tag or disagree about what counts as a spoiler, so some reviews labeled as non-spoiler may still contain a spoiler. To reduce this labelling error, independent annotators could verify the non-spoilers with a shared definition of what a spoiler is. This would help make the training dataset more accurate to what we want.
+
+Among the FFN's 38 false negatives, 12 of the 38 (31.6\%) were reviews that focues on indirect or context-dependent reveals. For example, one reviewer writes that they had a feeling someone was about to be murdered and it follows with, ``And I was right.'' The first sentence expresses a prediction and the second confirms it, turning the prediction into a disclosure about what actually happens. Since the FFN's TF-IDF features capture individual workds and two-word phrases, it cannot directly connect ``I was right'' to the prediction in the previous sentence. A possible fix would be using a contextual model that reads neighbouring senteces together, training it on examples of both confirmed predictions and guesses that remain unresolved.
 
 % ======================================================================
 \section*{Team Contributions}
 % Each person writes their own line. At least one sentence each; do not write "all contributed equally".
 
-Sky Quan: TODO
+Sky Quan: Loaded the source dataset and completed the preprocessing: cleaning, labelling, and spliting the dataset. Wrote the Introduction, Related Work, Dataset, and qualitative error analysis section.
 
 Aidan Lao: Implemented and tuned the logistic regression, feed-forward network and CNN, ran the ablations, and wrote the Features and Inputs and Implementation sections.
 
