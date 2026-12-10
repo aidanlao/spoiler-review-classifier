@@ -42,13 +42,15 @@ On the unmasked dataset, the FFN had the best results. Achieving a spoiler-class
 \subsection{Related Work}
 \label{sec:related}
 
-There are plenty of studies regarding spoiler detection through machine learning from the last decade. In 2013, \citeauthor{spoiler-alert} collected spoilers from social media and set a baseline with lexical features. They then showed that metadata-based features improved performance substantially. Another study done by \citeauthor{JEON2016220} targeted TV program tweets, as previous models only performed well on larger bodies of texts (2016). By building a SVM-based prediction model, utilizing four identified features, they created a model that achieved greater precision and comparable recall.
+There are plenty of studies regarding spoiler detection through machine learning from the last decade. In one of the earlier studies from 2010, \citeauthor{guo2010finding} used topic models on IMDb movie comments. Instead of plain bag-of-words, they used linguistic information about how words relate to each other. This inspired us to include bigrams, not just single words, in our TF-IDF features. In 2013, \citeauthor{spoiler-alert} collected spoilers from social media and set a baseline with lexical features. They then showed that metadata-based features improved performance substantially. Another study done by \citeauthor{JEON2016220} targeted TV program tweets, as previous models only performed well on larger bodies of texts (2016). By building a SVM-based prediction model, utilizing four identified features, they created a model that achieved greater precision and comparable recall.
 
 There are also more recent work that uses neural networks. Whereas the earlier studies were based on hand-crafted domain-specific features, one study used a deep-neural spoiler detection model that used a genre-aware detection mechanism to achieve even higher generalizability \cite{neural2018}. Likewise, a study from 2025 focusing on spoilers in movie reviews from platforms such as IMDb showed that spoiler rates differ by genre and that some users post spoilers more often, and built a model that combines genre information with graph-based user bias (\citeauthor{genre2025}).
 
 The work most similar to ours is the study our dataset is retrieved from. They developed an end-to-end neural network architecture to detect spoilers based on findings from analyzing their data, such that spoiler language tends to be book-specific \cite{wan-etal-2019-fine}.
 
 Drawing on \cite{wan-etal-2019-fine}'s findings that spoiler language in reviews is often book-specific. We moved to testing whether replacing names of people and places with shared placeholders would help generalize our model for detecting spoilers in books it has never seen before. The placeholders would preserve the fact that a person or place was mentioned but stop the model from drawing conclusions that certain names or places suggested that it was a spoiler.
+
+Outside of spoiler detection, a study done by \citeauthor{kim2014convolutional} (2014) showed that a simple CNN works well for text classification, which we used as inspiration.
 
 % ======================================================================
 \section{Dataset}
